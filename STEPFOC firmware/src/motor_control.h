@@ -49,7 +49,7 @@ int Get_current_mA(int adc_value);
 int Get_ADC_Value(int current_mA);
 void Position_mode();
 void Velocity_mode();
-void Torque_mode();
+void Torque_mode(float iq_extra = 0.0f); // iq_extra: mA added for this loop (the anti-cogging in torque mode)
 void Update_IT_callback_calib();
 void IT_callback(void);
 void Sense_zero_calibrate();
@@ -63,6 +63,7 @@ void Phase_order();
 void Collect_data2();
 void Gripper_mode();
 void Calibrate_gripper();
+void Gripper_calibration_begin(); // CAN 62, #Gripcal: reads "not calibrated" from here to the end of the run
 void Gripper_calibration_abort();
 void Get_first_encoder();
 void Voltage_Torque_mode();
@@ -87,7 +88,8 @@ void Loop_profile_begin();         // the DWT cycle counter on (setup)
 void Comm_delay_update();          // the commutation delay rotation for this loop (parameter 64)
 float Velocity_pi(float err_p, float err_i); // the velocity PI, clamped (batch 18)
 float Vel_int_setpoint(float position_error, float speed_ff); // the integral's speed setpoint, deadband 75
-void Input_filter(int32_t pos_in, float vel_in, float *position_error, float *speed); // parameter 74
+void Input_filter(int32_t pos_in, float pos_forward, float vel_in, float *position_error, float *speed); // parameter 74
+float Setpoint_forward(float speed); // parameter 94: how far the setpoint has run on since the command, ticks
 void Input_filter_reset();
 extern float Cal_saved_current_limit; // the current limit when #Cal started (batch 22d)
 extern int Cal_saved_voltage_limit;   // the voltage limit before the KV spins; -1 none
