@@ -2109,6 +2109,40 @@ Check if the phase order is correct
   }
 }
 
+/// @brief Start the calibration (#Cal, parameter 97; only: #Calonly, nothing follows it). Its own interrupt takes over
+/// from the control loop; Calib_report() puts that back when it ends.
+void Calibration_start(bool only)
+{
+  Encal_skip_next_after_calibration(only);
+  Encal_calibration_begins();
+  if (controller.reset_pin_state == 0 && controller.sleep_pin_state == 0)
+  {
+    // digitalWriteFast(SLEEP, HIGH);
+    // digitalWriteFast(RESET, HIGH);
+    controller.reset_pin_state = 1;
+    controller.sleep_pin_state = 1;
+  }
+  controller.Calibration = 1;
+  if (Cal_saved_current_limit <= 0.0f)
+    Cal_saved_current_limit = PID.Iq_current_limit; // put back at the end (batch 22d)
+  controller.Spin_confirm_delta = 0; // diagnostic: clear any stale value from a prior #Cal attempt
+  Ticker_detach(TIM3);
+  // From a mode that was driving: bridge off first. The calibration writes no PWM for its first 3.2 s, so
+  // the last voltage vector used to stay applied as DC for that long.
+  controller.Controller_mode = 0;
+  Brake_Coast_As(false);
+  controller.Align_fail_reason = 0; // no reason left over from an earlier attempt
+  // Nothing carried into the calibration from a mode that was driving: its interrupt uses the output
+  // rotation and the tone of the last control loop as they stand, and the current integrals.
+  FOC.delay_c = 1.0f;
+  FOC.delay_s = 0.0f;
+  FOC.sound_d = 0.0f;
+  FOC.sound_q = 0.0f;
+  PID.Iq_errSum = 0.0f;
+  PID.Id_errSum = 0.0f;
+  Ticker_init(TIM3, LOOP_FREQ, Update_IT_callback_calib);
+}
+
 /// @brief Reports data when in calibration mode
 /// @param Serialport
 void Calib_report(Stream &Serialport)
@@ -2351,6 +2385,14 @@ void Calib_report(Stream &Serialport)
         Serialport.println("Stopped by an E-stop: #Clear, then calibrate again.");
       Serialport.print("----------------");
       Serialport.println(" ");
+      Encal_calibration_failed(controller.PP_status == 1 ? CALIBRATE_FAILED_POLES :
+                               controller.Magnet_cal_status == 1 ? CALIBRATE_FAILED_MAGNET :
+                               controller.Vbus_cal_status == 1 ? CALIBRATE_FAILED_SUPPLY :
+                               controller.Resistance_cal_status == 1 ? CALIBRATE_FAILED_R :
+                               controller.Inductance_cal_status == 1 ? CALIBRATE_FAILED_L :
+                               (controller.Open_loop_cal_status == 1 || controller.Phase_order_status == 1 ||
+                                controller.Kt_cal_status == 1) ? CALIBRATE_FAILED_TURN :
+                                                                 CALIBRATE_FAILED_STOPPED);
       controller.Controller_mode = 0;
       // Settings used
       print_flag[8] = 1;
@@ -2385,8 +2427,8 @@ void Calib_report(Stream &Serialport)
       Serialport.println(" ");
       const uint8_t next = Encal_after_calibration_planned(); // both, or nothing after #Calonly
       if (next == AFTER_CAL_BOTH) // batch 20
-        Serialport.println("Next, by itself: the encoder table, then anti-cogging (about a minute; keep the shaft "
-                           "free). Everything is saved when they finish (#Encal state, #Cogcal state)");
+        Serialport.println("Next, by itself: the encoder table, the offset check, then anti-cogging (a minute or two; "
+                           "keep the shaft free). Everything is saved when they finish (#Encal state, #Cogcal state)");
       else if (next == AFTER_CAL_COGGING)
         Serialport.println("Next, by itself: anti-cogging (about 50 s; keep the shaft free). Everything is saved "
                            "when it finishes (#Cogcal state)");

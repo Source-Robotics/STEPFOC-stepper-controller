@@ -55,6 +55,7 @@ void IT_callback(void);
 void Sense_zero_calibrate();
 void Enable_drive(void);
 void Calib_report(Stream &Serialport);
+void Calibration_start(bool only); // #Cal, #Calonly, parameter 97
 void PD_mode();
 void Open_loop_speed_stepper(float speed, int voltage);
 void Open_loop_move_steps(int steps, int voltage, int microsteps_per_cycle, int step_interval_us);
