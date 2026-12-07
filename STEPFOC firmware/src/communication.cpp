@@ -2010,6 +2010,14 @@ void Uart_features_print(Stream &Serialport)
     }
     else
         Serialport.println("off");
+    Serialport.print("  speed limit in torque and PD modes: ");
+    if (controller.speed_cap)
+    {
+        Serialport.print(controller.speed_cap);
+        Serialport.println(" ticks/s");
+    }
+    else
+        Serialport.println("off");
     const uint32_t ac = ((uint32_t)f >> FEAT_AFTER_CAL_SHIFT) & 3u;
     Serialport.print("  after #Calangle (parameter 56): ");
     Serialport.println(ac != AFTER_CAL_NOTHING ? "anti-cogging, then save" : "nothing");
