@@ -20,7 +20,8 @@ Which firmware your STEPFOC runs, and which release, bootloader and manual go wi
 Releases from V105 on are built from the `bootloader-version` branch and carry the image
 `stepfoc-firmware-V<number>.bin` with its `firmware.json`; the release notes are the changelog.
 
-The manual has a version for [110](https://docs.source-robotics.com/STEPFOC-docs/latest/) (latest), one for
+The manual has a version for [111](https://docs.source-robotics.com/STEPFOC-docs/latest/) (latest), one for
+[110](https://docs.source-robotics.com/STEPFOC-docs/110/), one for
 [109](https://docs.source-robotics.com/STEPFOC-docs/109/), one for
 [108](https://docs.source-robotics.com/STEPFOC-docs/108/) and one for
 [103](https://docs.source-robotics.com/STEPFOC-docs/103/); 105 to 107 have none of their own. The selector in the
