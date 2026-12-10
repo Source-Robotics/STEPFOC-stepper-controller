@@ -1341,6 +1341,8 @@ bool Param_get(uint8_t param, int32_t *value)
             bits |= FEAT_OVERCURRENT;
         if (controller.speed_cap != 0)
             bits |= FEAT_SPEED_CAP;
+        if (controller.overspeed != 0)
+            bits |= FEAT_OVERSPEED;
         if (Sound_active())
             bits |= FEAT_RUN_SOUND;
         if (controller.Calibration == 1 || controller.Controller_mode == 9)
@@ -1362,6 +1364,9 @@ bool Param_get(uint8_t param, int32_t *value)
         return true;
     case PARAM_SPEED_CAP:
         *value = controller.speed_cap;
+        return true;
+    case PARAM_OVERSPEED:
+        *value = controller.overspeed;
         return true;
     case PARAM_FAST_TRIG:
         *value = controller.fast_trig;
@@ -1448,6 +1453,11 @@ bool Param_set(uint8_t param, int32_t value)
         if (value != 0 && (value < SPEED_CAP_MIN || value > SPEED_CAP_MAX))
             return false;
         controller.speed_cap = value;
+        return true;
+    case PARAM_OVERSPEED: // firmware 112
+        if (value != 0 && (value < OVERSPEED_MIN || value > OVERSPEED_MAX))
+            return false;
+        controller.overspeed = value;
         return true;
     case PARAM_OVERCURRENT_MA:
         if (value < 0 || value > OVERCURRENT_MAX_MA)
