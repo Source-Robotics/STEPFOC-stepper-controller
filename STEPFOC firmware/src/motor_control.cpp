@@ -34,6 +34,8 @@
 #include "cogging.h"
 #include "scope.h"
 #include "encal.h"
+#include "cogcal.h"
+#include "offcheck.h"
 #include "sound.h"
 
 #define TIMING_DEBUG 0
@@ -529,6 +531,34 @@ static void Watchdog_descend()
 static int8_t speed_cap_side = 0;  // 0 below the limit; 1 or -1: the limit is being held in this direction
 static float speed_cap_i = 0.0f;   // the integral, mA, positive in that direction
 
+/// A d current that follows the load (parameter 104, firmware 112): controller.id_follow mA of d current per A of
+/// |Iq setpoint|, on top of parameter 58. A positive d current pulls the rotor into line with the field, as a stepper's
+/// holding current does, and steadies a motor that works near its current limit or is driven from outside against it;
+/// this way it is there under load and costs no heat at rest. Low-passed, so that it does not follow the current
+/// ripple. Taken back as the voltage of the last loop nears its limit (all of it up to 85 % of the limit, none at the
+/// limit): a d current costs w x L x Id of voltage on the q axis. Only in a host's position, velocity, torque and PD
+/// modes and the watchdog's hold and descend (id_follow_host, set in the control loop), never in the drive's own
+/// runs. With 0 nothing is added, as before.
+static bool id_follow_host = false;
+static float id_follow_mA = 0.0f; // what is added to the d setpoint now
+
+static float Id_setpoint_now(float iq_setpoint)
+{
+  if (!id_follow_host)
+    return PID.Id_setpoint;
+  const int v = PID.Voltage_limit, bus = controller.VBUS_mV;
+  const float limit = (v > 0 && v < bus) ? v : bus; // as the current loops below limit their voltage
+  const float full = limit * limit;
+  const float used = FOC.Ud * FOC.Ud + FOC.Uq * FOC.Uq;
+  float target = fabsf(iq_setpoint) * ((float)controller.id_follow * 0.001f);
+  if (used >= full)
+    target = 0.0f;
+  else if (used > ID_FOLLOW_ROOM * full) // full is above 0 here
+    target *= (full - used) / ((1.0f - ID_FOLLOW_ROOM) * full);
+  id_follow_mA += (target - id_follow_mA) * ID_FOLLOW_ALPHA;
+  return PID.Id_setpoint + id_follow_mA;
+}
+
 /// @brief The current, mA, for torque or PD mode when it asks for `iq`.
 static float Speed_cap(float iq)
 {
@@ -768,6 +798,13 @@ void IT_callback(void)
   // A gripper calibration that was cut short: put back what it had changed (Gripper_calibration_abort).
   if (Gripper.In_calibration && (controller.Controller_mode != 7 || controller.Error != 0))
     Gripper_calibration_abort();
+
+  // parameter 104: in a host's position, velocity, torque and PD modes and the watchdog's hold and descend only
+  id_follow_host = controller.id_follow != 0 &&
+                   ((controller.Controller_mode >= 1 && controller.Controller_mode <= 4) || wd_fallback_active) &&
+                   Cogcal_state() != COGCAL_FORWARD && Cogcal_state() != COGCAL_BACKWARD && !Offcheck_running();
+  if (!id_follow_host)
+    id_follow_mA = 0.0f; // it starts from nothing the next time
 
   /// If there is no error driver can operate normaly
   /// If error is active we will immediately go to idle
@@ -2729,7 +2766,7 @@ void Torque_mode(float iq_extra)
     Iq_setpoint_clamped = -PID.Iq_current_limit;
 
   /* Current PIDS*/
-  float Id_error = PID.Id_setpoint - FOC.Id;
+  float Id_error = Id_setpoint_now(Iq_setpoint_clamped) - FOC.Id; // parameter 58, and what parameter 104 adds
   float Iq_error = Iq_setpoint_clamped - FOC.Iq;
 
   PID.Id_errSum = PID.Id_errSum + Id_error * PID.Ki_id;
@@ -2804,7 +2841,7 @@ void PD_mode()
     PID.Iq_setpoint = Within_current_limit(Speed_cap(PID.Iq_setpoint)); // the speed limit of parameter 101
 
   /* Current PIDS*/
-  float Id_error = PID.Id_setpoint - FOC.Id;
+  float Id_error = Id_setpoint_now(PID.Iq_setpoint) - FOC.Id; // parameter 58, and what parameter 104 adds
   float Iq_error = PID.Iq_setpoint - FOC.Iq;
 
   PID.Id_errSum = PID.Id_errSum + Id_error * PID.Ki_id;
@@ -2874,7 +2911,7 @@ void Velocity_mode()
   PID.Iq_setpoint = Velocity_pi(velocity_error, velocity_error); // clamped
 
   /* Current PIDS*/
-  float Id_error = PID.Id_setpoint - FOC.Id;
+  float Id_error = Id_setpoint_now(PID.Iq_setpoint) - FOC.Id; // parameter 58, and what parameter 104 adds
   float Iq_error = PID.Iq_setpoint - FOC.Iq;
 
   PID.Id_errSum = PID.Id_errSum + Id_error * PID.Ki_id;
@@ -2969,7 +3006,7 @@ void Position_mode()
   PID.Iq_setpoint = Velocity_pi(velocity_error, integral_error); // clamped
 
   /* Current PIDS*/
-  float Id_error = PID.Id_setpoint - FOC.Id;
+  float Id_error = Id_setpoint_now(PID.Iq_setpoint) - FOC.Id; // parameter 58, and what parameter 104 adds
   float Iq_error = PID.Iq_setpoint - FOC.Iq;
 
   PID.Id_errSum = PID.Id_errSum + Id_error * PID.Ki_id;
